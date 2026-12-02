@@ -144,6 +144,7 @@ export interface ConsumableInventoryRow {
   stock: number | string;
   unit: string;
   reorder_level: number | string;
+  critical_level?: number | string;
   status: string;
   shortage?: number;
   batches?: ConsumableBatch[];

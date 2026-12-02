@@ -20,6 +20,7 @@ type InventoryRow = Record<string, unknown> & {
   stock?: number | string;
   unit?: string;
   reorder_level?: number | string;
+  critical_level?: number | string;
   batches?: InventoryBatch[];
 };
 type OperationsOverview = {
@@ -57,14 +58,14 @@ const normalizeConsumableCategory = (value: unknown) => {
 };
 
 const defaultInventory = () => [
-    { category: anaesthesiaCategory, item: 'Propofol 10 mg/ml', stock: 42, unit: 'vials', reorder_level: 20, status: 'Adequate' },
-    { category: anaesthesiaCategory, item: 'Bupivacaine Heavy 0.5%', stock: 18, unit: 'ampoules', reorder_level: 24, status: 'Reorder' },
-    { category: 'Antibiotics', item: 'Ceftriaxone 1 g', stock: 86, unit: 'vials', reorder_level: 40, status: 'Adequate' },
-    { category: 'Antibiotics', item: 'Piperacillin-Tazobactam 4.5 g', stock: 14, unit: 'vials', reorder_level: 18, status: 'Reorder' },
-    { category: 'Analgesics', item: 'Paracetamol IV 1 g', stock: 64, unit: 'bottles', reorder_level: 30, status: 'Adequate' },
-    { category: 'Analgesics', item: 'Tramadol 50 mg/ml', stock: 22, unit: 'ampoules', reorder_level: 20, status: 'Adequate' },
-    { category: 'Life Saving Drugs', item: 'Adrenaline 1 mg/ml', stock: 28, unit: 'ampoules', reorder_level: 20, status: 'Adequate' },
-    { category: 'Life Saving Drugs', item: 'Atropine 0.6 mg/ml', stock: 16, unit: 'ampoules', reorder_level: 20, status: 'Reorder' }
+    { category: anaesthesiaCategory, item: 'Propofol 10 mg/ml', stock: 42, unit: 'vials', reorder_level: 20, critical_level: 10, status: 'Adequate' },
+    { category: anaesthesiaCategory, item: 'Bupivacaine Heavy 0.5%', stock: 18, unit: 'ampoules', reorder_level: 24, critical_level: 10, status: 'Reorder' },
+    { category: 'Antibiotics', item: 'Ceftriaxone 1 g', stock: 86, unit: 'vials', reorder_level: 40, critical_level: 15, status: 'Adequate' },
+    { category: 'Antibiotics', item: 'Piperacillin-Tazobactam 4.5 g', stock: 14, unit: 'vials', reorder_level: 18, critical_level: 8, status: 'Reorder' },
+    { category: 'Analgesics', item: 'Paracetamol IV 1 g', stock: 64, unit: 'bottles', reorder_level: 30, critical_level: 12, status: 'Adequate' },
+    { category: 'Analgesics', item: 'Tramadol 50 mg/ml', stock: 22, unit: 'ampoules', reorder_level: 20, critical_level: 8, status: 'Adequate' },
+    { category: 'Life Saving Drugs', item: 'Adrenaline 1 mg/ml', stock: 28, unit: 'ampoules', reorder_level: 20, critical_level: 10, status: 'Adequate' },
+    { category: 'Life Saving Drugs', item: 'Atropine 0.6 mg/ml', stock: 16, unit: 'ampoules', reorder_level: 20, critical_level: 10, status: 'Reorder' }
 ];
 
 const defaultArticles = () => [
@@ -287,7 +288,8 @@ const normalizeInventoryRow = (row: InventoryRow): InventoryRow => {
     const batches = normalizeBatches(normalizedRow);
     const { usableStock, nextExpiry, expiryStatus } = getExpiryDetails(batches);
     const stock = usableStock;
-    const reorderLevel = Number(normalizedRow.reorder_level) || 0;
+    const reorderLevel = Math.max(Number(normalizedRow.reorder_level) || 0, 0);
+    const criticalLevel = Math.max(Number(normalizedRow.critical_level) || 0, 0);
     return {
       ...normalizedRow,
       section: validConsumableSections.includes(normalizedRow.section as ConsumableSection)
@@ -301,10 +303,11 @@ const normalizeInventoryRow = (row: InventoryRow): InventoryRow => {
       expiry_status: expiryStatus,
       next_expiry_date: nextExpiry,
       reorder_level: reorderLevel,
-      shortage: Math.max(reorderLevel - stock, 0),
-      status: stock === 0 && reorderLevel === 0
+      critical_level: criticalLevel,
+      shortage: Math.max(Math.max(reorderLevel, criticalLevel) - stock, 0),
+      status: stock === 0 && reorderLevel === 0 && criticalLevel === 0
         ? 'Not Stocked'
-        : stock <= 0
+        : stock <= criticalLevel
           ? 'Critical'
           : stock <= reorderLevel
             ? 'Reorder'
@@ -332,6 +335,7 @@ const consolidateDuplicateInventoryRows = (rows: InventoryRow[]) => {
       ...existing,
       unit: String(existing.unit || row.unit || '').trim(),
       reorder_level: Math.max(Number(existing.reorder_level) || 0, Number(row.reorder_level) || 0),
+      critical_level: Math.max(Number(existing.critical_level) || 0, Number(row.critical_level) || 0),
       batches: [...(existing.batches || []), ...(row.batches || [])]
     });
   });

@@ -7,10 +7,11 @@ export type ConsumableCatalogItem = {
   unit: string;
   stock: number;
   reorder_level: number;
+  critical_level: number;
 };
 
 const group = (section: ConsumableSection, category: string, unit: string, items: string[]): ConsumableCatalogItem[] =>
-  items.map((item) => ({ section, category, item, unit, stock: 0, reorder_level: 0 }));
+  items.map((item) => ({ section, category, item, unit, stock: 0, reorder_level: 0, critical_level: 0 }));
 
 const opd = 'Surgery OPD' as const;
 const ot = 'Operation Theatre' as const;
@@ -18,8 +19,8 @@ const shalya = 'Shalya Tantra' as const;
 
 /**
  * Approved baseline catalog derived from the NIA Surgery OPD and OT consumables
- * brief. Zero stock and zero reorder level intentionally mean "Not Stocked" until
- * a staff member enters the local opening stock and reorder threshold.
+ * brief. Zero stock and zero thresholds intentionally mean "Not Stocked" until
+ * a staff member enters the local opening stock, reorder, and critical thresholds.
  */
 export const consumableCatalog: ConsumableCatalogItem[] = [
   ...group(opd, 'Dressing, examination & minor procedures', 'Pair', [

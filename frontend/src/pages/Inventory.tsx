@@ -19,6 +19,7 @@ const blankItem: InventoryRow = {
   stock: 0,
   unit: 'vials',
   reorder_level: 0,
+  critical_level: 0,
   shortage: 0,
   status: 'Not Stocked',
   batches: [],
@@ -121,7 +122,7 @@ export const Inventory = () => {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div>
             <h2 className="text-base font-bold text-slate-900">Hospital Consumables Register</h2>
-            <p className="mt-1 text-sm text-slate-500">Usable stock excludes expired batches. Batches within 90 days of expiry are highlighted.</p>
+            <p className="mt-1 text-sm text-slate-500">Usable stock excludes expired batches. Items at or below Critical Level are marked Critical; items at or below Reorder Level are marked Reorder.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setPanel({ mode: 'add' })} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
@@ -159,6 +160,7 @@ export const Inventory = () => {
 
         {panel && draft && (
           <InventoryPanel
+            key={panel.mode === 'update' ? `update-${panel.index}` : 'add'}
             title={panel.mode === 'add' ? 'Add Consumable' : 'Update Consumable'}
             categories={categories}
             initialRow={panel.mode === 'update' && typeof panel.index === 'number' ? draft.inventory[panel.index] : blankItem}
@@ -178,9 +180,9 @@ export const Inventory = () => {
           <div className="p-8 text-sm font-semibold text-slate-500">No inventory data found for today.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1160px] text-left text-sm">
+            <table className="w-full min-w-[1260px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                <tr><th className="px-4 py-3">Category</th><th>Consumable</th><th>Usable Stock</th><th>Unit</th><th>Batches</th><th>Expiry</th><th>Reorder Level</th><th>Shortage</th><th>Status</th><th className="text-right">Action</th></tr>
+                <tr><th className="px-4 py-3">Category</th><th>Consumable</th><th>Usable Stock</th><th>Unit</th><th>Batches</th><th>Expiry</th><th>Reorder Level</th><th>Critical Level</th><th>Shortage</th><th>Status</th><th className="text-right">Action</th></tr>
               </thead>
               <tbody>
                 {filteredRows.map(({ row, index }) => (
@@ -192,6 +194,7 @@ export const Inventory = () => {
                     <td className="px-4 py-3"><button type="button" onClick={() => setBatchIndex(index)} className="rounded-lg bg-teal-50 px-2.5 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-100">Manage {row.batches?.length || 0}</button></td>
                     <td className="px-4 py-3"><ExpiryBadge status={row.expiry_status || 'No Batches'} date={row.next_expiry_date} /></td>
                     <td className="px-4 py-3 font-semibold text-slate-700">{row.reorder_level}</td>
+                    <td className="px-4 py-3 font-semibold text-slate-700">{row.critical_level ?? 0}</td>
                     <td className="px-4 py-3"><span className={Number(row.shortage || 0) > 0 ? 'font-bold text-red-600' : 'font-semibold text-emerald-600'}>{row.shortage || 0}</span></td>
                     <td className="px-4 py-3"><StatusBadge status={row.status} /></td>
                     <td className="px-4 py-3 text-right">
@@ -227,9 +230,13 @@ const InventoryPanel = ({ title, categories, initialRow, onCancel, onSubmit }: {
   const [useCustomCategory, setUseCustomCategory] = useState(!categories.includes(String(initialRow.category || '')));
 
   const update = (key: keyof InventoryRow, value: string) => {
-    const nextValue = key === 'reorder_level' ? Number(value) : value;
+    const nextValue = key === 'reorder_level' || key === 'critical_level'
+      ? Math.max(Number(value) || 0, 0)
+      : value;
     setForm((current) => normalizeInventoryRow({ ...current, [key]: nextValue }));
   };
+
+  const criticalExceedsReorder = Number(form.reorder_level || 0) > 0 && Number(form.critical_level || 0) > Number(form.reorder_level || 0);
 
   return (
     <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-5">
@@ -242,7 +249,7 @@ const InventoryPanel = ({ title, categories, initialRow, onCancel, onSubmit }: {
           <button type="button" onClick={onCancel} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-[210px_1fr_160px_140px]">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-[200px_1fr_130px_135px_135px]">
           <label>
             <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500">Category</span>
             {useCustomCategory ? (
@@ -268,12 +275,23 @@ const InventoryPanel = ({ title, categories, initialRow, onCancel, onSubmit }: {
             <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500">Reorder Level</span>
             <input type="number" min={0} value={String(form.reorder_level ?? 0)} onChange={(event) => update('reorder_level', event.target.value)} className={inputClass} />
           </label>
+          <label>
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-500">Critical Level</span>
+            <input type="number" min={0} value={String(form.critical_level ?? 0)} onChange={(event) => update('critical_level', event.target.value)} className={inputClass} />
+          </label>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
           <StatusBadge status={form.status} />
-          <p className="text-sm font-semibold text-slate-600">Usable stock: <span className="text-teal-700">{form.stock || 0}</span> · Shortage: <span className={Number(form.shortage || 0) > 0 ? 'text-red-600' : 'text-emerald-600'}>{form.shortage || 0}</span></p>
+          <p className="text-sm font-semibold text-slate-600">
+            Usable stock: <span className="text-teal-700">{form.stock || 0}</span> · Reorder at: <span className="text-amber-700">{form.reorder_level || 0}</span> · Critical at: <span className="text-red-600">{form.critical_level || 0}</span> · Shortage: <span className={Number(form.shortage || 0) > 0 ? 'text-red-600' : 'text-emerald-600'}>{form.shortage || 0}</span>
+          </p>
         </div>
+        {criticalExceedsReorder && (
+          <p className="mt-2 text-xs font-semibold text-amber-700">
+            Critical level ({form.critical_level}) is above reorder level ({form.reorder_level}); stock at or below {form.critical_level} will be marked Critical.
+          </p>
+        )}
 
         <div className="mt-5 flex flex-wrap justify-end gap-3">
           <button type="button" onClick={onCancel} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Cancel</button>
@@ -302,16 +320,24 @@ const normalizeInventoryRow = (row: InventoryRow): InventoryRow => {
   });
   const details = calculateBatchDetails(batches);
   const stock = details.usableStock;
-  const reorderLevel = Number(row.reorder_level) || 0;
+  const reorderLevel = Math.max(Number(row.reorder_level) || 0, 0);
+  const criticalLevel = Math.max(Number(row.critical_level) || 0, 0);
   return {
     ...row,
     batches,
     stock,
     reorder_level: reorderLevel,
-    shortage: Math.max(reorderLevel - stock, 0),
+    critical_level: criticalLevel,
+    shortage: Math.max(Math.max(reorderLevel, criticalLevel) - stock, 0),
     expiry_status: details.expiryStatus,
     next_expiry_date: details.nextExpiry,
-    status: stock === 0 && reorderLevel === 0 ? 'Not Stocked' : stock <= 0 ? 'Critical' : stock <= reorderLevel ? 'Reorder' : 'Adequate'
+    status: stock === 0 && reorderLevel === 0 && criticalLevel === 0
+      ? 'Not Stocked'
+      : stock <= criticalLevel
+        ? 'Critical'
+        : stock <= reorderLevel
+          ? 'Reorder'
+          : 'Adequate'
   };
 };
 
@@ -332,6 +358,7 @@ const consolidateDuplicateInventoryRows = (rows: InventoryRow[]) => {
       ...existing,
       unit: String(existing.unit || row.unit || '').trim(),
       reorder_level: Math.max(Number(existing.reorder_level) || 0, Number(row.reorder_level) || 0),
+      critical_level: Math.max(Number(existing.critical_level) || 0, Number(row.critical_level) || 0),
       batches: [...(existing.batches || []), ...(row.batches || [])]
     }));
   });
